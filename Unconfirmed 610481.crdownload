@@ -1,0 +1,472 @@
+const API_BASE_URL = window.SKILL_MATRIX_API || 'http://localhost:5000/api';
+
+// Global variables
+let currentUser = {
+    name: 'Alex Johnson',
+    skills: [],
+    recommendations: [],
+    progress: [],
+    gapAnalysis: null
+};
+
+let gapChart = null;
+
+// Initialize the application
+document.addEventListener('DOMContentLoaded', () => {
+    initializeApp();
+});
+
+async function initializeApp() {
+    setupEventListeners();
+    await loadUserData();
+}
+
+// Setup event listeners
+function setupEventListeners() {
+    // File upload drag and drop
+    const uploadArea = document.querySelector('.upload-area');
+    
+    if (uploadArea) {
+        uploadArea.addEventListener('dragover', (e) => {
+            e.preventDefault();
+            uploadArea.classList.add('dragover');
+        });
+        
+        uploadArea.addEventListener('dragleave', () => {
+            uploadArea.classList.remove('dragover');
+        });
+        
+        uploadArea.addEventListener('drop', (e) => {
+            e.preventDefault();
+            uploadArea.classList.remove('dragover');
+            const files = e.dataTransfer.files;
+            if (files.length > 0) {
+                processFile(files[0]);
+            }
+        });
+    }
+
+    // Smooth scrolling for navigation
+    document.querySelectorAll('.nav-links a').forEach(link => {
+        link.addEventListener('click', (e) => {
+            e.preventDefault();
+            const href = link.getAttribute('href');
+            if (href.startsWith('#')) {
+                smoothScroll(href);
+            }
+        });
+    });
+
+    // Close modal when clicking outside
+    const modal = document.getElementById('uploadModal');
+    if (modal) {
+        modal.addEventListener('click', (e) => {
+            if (e.target === modal) {
+                closeModal();
+            }
+        });
+    }
+}
+
+// Handle file upload
+function handleFileUpload(event) {
+    const file = event.target.files[0];
+    if (file) {
+        processFile(file);
+    }
+}
+
+function processFile(file) {
+    // Show upload progress
+    const uploadProgress = document.getElementById('uploadProgress');
+    if (uploadProgress) {
+        uploadProgress.style.display = 'block';
+    }
+    const progressBar = document.getElementById('progressBar');
+    
+    if (!progressBar) return;
+    
+    // Simulate file processing
+    let progress = 0;
+    const interval = setInterval(() => {
+        progress += Math.random() * 15;
+        if (progress > 100) progress = 100;
+        
+        progressBar.style.width = progress + '%';
+        progressBar.textContent = Math.round(progress) + '%';
+        
+        if (progress >= 100) {
+            clearInterval(interval);
+            setTimeout(() => {
+                analyzePortfolio(file);
+            }, 500);
+        }
+    }, 200);
+}
+
+function analyzePortfolio(file) {
+    // Show analysis modal
+    const modal = document.getElementById('uploadModal');
+    if (modal) {
+        modal.classList.add('active');
+        
+        // Reset results div
+        const resultsDiv = document.getElementById('analysisResults');
+        if (resultsDiv) {
+            resultsDiv.innerHTML = `
+                <div class="loading"></div>
+                <p>Analyzing your portfolio using AI...</p>
+            `;
+        }
+
+        submitPortfolio(file);
+    }
+}
+
+async function submitPortfolio(file) {
+    const resultsDiv = document.getElementById('analysisResults');
+    try {
+        const formData = new FormData();
+        formData.append('portfolio', file);
+
+        const response = await fetch(`${API_BASE_URL}/portfolio/analyze`, {
+            method: 'POST',
+            body: formData
+        });
+
+        const payload = await response.json();
+        if (!response.ok) {
+            throw new Error(payload.error || 'Unable to analyze portfolio.');
+        }
+
+        displayAnalysisResults(payload.analysis);
+    } catch (error) {
+        console.error('Analysis error:', error);
+        if (resultsDiv) {
+            resultsDiv.innerHTML = `
+                <div class="analysis-error">
+                    <p>${error.message || 'Something went wrong during analysis.'}</p>
+                    <button class="btn btn-secondary" onclick="closeModal()">Close</button>
+                </div>
+            `;
+        }
+    }
+}
+
+function displayAnalysisResults(results) {
+    const resultsDiv = document.getElementById('analysisResults');
+    if (!resultsDiv) return;
+    
+    const skills = results?.skillsExtracted || [];
+    const experience = results?.experience || {};
+    const recommendations = results?.recommendations || [];
+    const marketFit = typeof results?.marketFit === 'number' ? `${results.marketFit}%` : 'N/A';
+
+    resultsDiv.innerHTML = `
+        <div class="analysis-complete">
+            <div style="text-align: center; margin-bottom: 2rem;">
+                <i class="fas fa-check-circle" style="font-size: 3rem; color: var(--success-green);"></i>
+                <h3 style="margin-top: 1rem;">Analysis Complete!</h3>
+            </div>
+            
+            <div class="results-summary">
+                <h4>Skills Extracted:</h4>
+                <div class="skills-list" style="margin: 1rem 0;">
+                    ${skills.map(skill => `
+                        <div class="skill-tag" style="display: inline-block; background: var(--accent-blue); color: white; padding: 0.3rem 0.8rem; margin: 0.2rem; border-radius: 15px; font-size: 0.9rem;">
+                            ${skill.name} (${skill.proficiency}%)
+                        </div>
+                    `).join('')}
+                </div>
+                
+                <h4>Experience Summary:</h4>
+                <p><strong>Total Years:</strong> ${experience.totalYears || 'N/A'} years</p>
+                <p><strong>Roles:</strong> ${(experience.roles || []).join(', ') || 'N/A'}</p>
+                <p><strong>Companies:</strong> ${(experience.companies || []).join(', ') || 'N/A'}</p>
+                
+                <h4>Recommendations:</h4>
+                <ul style="margin-left: 1.5rem; margin-top: 0.5rem;">
+                    ${recommendations.map(rec => `<li style="margin-bottom: 0.5rem;">${rec}</li>`).join('')}
+                </ul>
+                
+                <h4>Market Fit:</h4>
+                <p style="font-size: 1.2rem; font-weight: 600; color: var(--primary-navy);">${marketFit}</p>
+            </div>
+            
+            <div style="margin-top: 2rem; text-align: center;">
+                <button class="btn btn-primary" onclick="closeModal()">Close</button>
+            </div>
+        </div>
+    `;
+}
+
+function closeModal() {
+    const modal = document.getElementById('uploadModal');
+    if (modal) {
+        modal.classList.remove('active');
+    }
+}
+
+function uploadPortfolio() {
+    const fileInput = document.getElementById('fileInput');
+    if (fileInput) {
+        fileInput.click();
+    }
+}
+
+function showAnalysis() {
+    // Scroll to the dashboard grid
+    const dashboardGrid = document.querySelector('.dashboard-grid');
+    if (dashboardGrid) {
+        dashboardGrid.scrollIntoView({ behavior: 'smooth' });
+    }
+}
+
+function initializeCharts() {
+    const ctx = document.getElementById('gapChart');
+    if (!ctx) return;
+    
+    // Destroy existing chart if it exists
+    if (gapChart) {
+        gapChart.destroy();
+    }
+    
+    gapChart = new Chart(ctx, {
+        type: 'radar',
+        data: {
+            labels: ['JavaScript', 'Python', 'React', 'Machine Learning', 'Backend', 'Communication'],
+            datasets: [{
+                label: 'Current Skills',
+                data: [85, 70, 80, 40, 60, 90],
+                backgroundColor: 'rgba(33, 150, 243, 0.2)',
+                borderColor: 'rgba(33, 150, 243, 1)',
+                borderWidth: 2,
+                pointBackgroundColor: 'rgba(33, 150, 243, 1)',
+                pointBorderColor: '#fff',
+                pointHoverBackgroundColor: '#fff',
+                pointHoverBorderColor: 'rgba(33, 150, 243, 1)'
+            }, {
+                label: 'Target Skills',
+                data: [90, 85, 90, 70, 80, 95],
+                backgroundColor: 'rgba(76, 175, 80, 0.2)',
+                borderColor: 'rgba(76, 175, 80, 1)',
+                borderWidth: 2,
+                pointBackgroundColor: 'rgba(76, 175, 80, 1)',
+                pointBorderColor: '#fff',
+                pointHoverBackgroundColor: '#fff',
+                pointHoverBorderColor: 'rgba(76, 175, 80, 1)'
+            }]
+        },
+        options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            scales: {
+                r: {
+                    beginAtZero: true,
+                    max: 100,
+                    ticks: {
+                        stepSize: 20
+                    }
+                }
+            },
+            plugins: {
+                legend: {
+                    position: 'bottom'
+                }
+            }
+        }
+    });
+}
+
+function loadUserData() {
+    fetch(`${API_BASE_URL}/user`)
+        .then(response => {
+            if (!response.ok) {
+                throw new Error('Failed to fetch user data');
+            }
+            return response.json();
+        })
+        .then(data => {
+            currentUser = data.user || currentUser;
+            renderDashboard(currentUser);
+            initializeCharts(currentUser.gapAnalysis);
+        })
+        .catch(error => {
+            console.error('Error loading user data:', error);
+            initializeCharts();
+        });
+}
+
+function renderDashboard(user) {
+    renderSkillMatrix(user.skills);
+    renderRecommendations(user.recommendations);
+    renderProgress(user.progress);
+    renderMarketInsights(user.marketInsights);
+}
+
+function renderSkillMatrix(skills = []) {
+    const skillGrid = document.getElementById('skillGrid');
+    if (!skillGrid) return;
+
+    if (!skills.length) {
+        skillGrid.innerHTML = '<div class="empty-state">No skills available yet.</div>';
+        return;
+    }
+
+    skillGrid.innerHTML = skills.map(skill => `
+        <div class="skill-item">
+            <div class="skill-name">${skill.name}</div>
+            <div class="skill-level">${skill.level || 'N/A'}</div>
+            <div class="skill-bar">
+                <div class="skill-progress" style="width: ${skill.score || 0}%"></div>
+            </div>
+        </div>
+    `).join('');
+}
+
+function renderRecommendations(recommendations = []) {
+    const list = document.getElementById('recommendationList');
+    if (!list) return;
+
+    if (!recommendations.length) {
+        list.innerHTML = '<div class="empty-state">No recommendations yet.</div>';
+        return;
+    }
+
+    list.innerHTML = recommendations.map(rec => `
+        <div class="recommendation-item">
+            <div class="rec-title">${rec.title}</div>
+            <div class="rec-description">${rec.description}</div>
+            <div class="rec-actions">
+                ${createActionButton(rec.primaryAction, 'btn btn-primary btn-small')}
+                ${createActionButton(rec.secondaryAction, 'btn btn-secondary btn-small')}
+            </div>
+        </div>
+    `).join('');
+}
+
+function createActionButton(action, classes) {
+    if (!action) return '';
+    const icon = action.icon ? `<i class="${action.icon}"></i>` : '';
+    return `<button class="${classes}">${icon}${action.label}</button>`;
+}
+
+function renderProgress(progress = []) {
+    const list = document.getElementById('progressList');
+    if (!list) return;
+
+    if (!progress.length) {
+        list.innerHTML = '<div class="empty-state">No progress tracked yet.</div>';
+        return;
+    }
+
+    list.innerHTML = progress.map(item => `
+        <div class="progress-item">
+            <div class="progress-icon" style="background: ${item.color || 'var(--success-green)'}; color: ${item.iconColor || '#fff'};">
+                <i class="${item.icon || 'fas fa-check'}"></i>
+            </div>
+            <div class="progress-content">
+                <div class="progress-title">${item.title}</div>
+                <div class="progress-date">${item.timestamp}</div>
+            </div>
+        </div>
+    `).join('');
+}
+
+function renderMarketInsights(insights = {}) {
+    const container = document.getElementById('marketInsights');
+    if (!container) return;
+
+    if (!Object.keys(insights || {}).length) {
+        container.innerHTML = '<div class="empty-state">No insights available.</div>';
+        return;
+    }
+
+    const formatted = [
+        {
+            label: 'Skills Match for Target Role',
+            value: insights.skillMatch ? `${insights.skillMatch}%` : '--'
+        },
+        {
+            label: 'Average Salary Range',
+            value: insights.averageSalary ? `$${(insights.averageSalary / 1000).toFixed(0)}K` : '--'
+        },
+        {
+            label: 'Open Positions',
+            value: insights.openPositions?.toLocaleString() || '--'
+        }
+    ];
+
+    container.innerHTML = formatted.map(metric => `
+        <div class="insight-metric">
+            <div class="metric-value">${metric.value}</div>
+            <div class="metric-label">${metric.label}</div>
+        </div>
+    `).join('');
+}
+
+function initializeCharts(gapData) {
+    const ctx = document.getElementById('gapChart');
+    if (!ctx) return;
+    
+    const labels = gapData?.labels || ['JavaScript', 'Python', 'React', 'Machine Learning', 'Backend', 'Communication'];
+    const currentData = gapData?.current || [85, 70, 80, 40, 60, 90];
+    const targetData = gapData?.target || [90, 85, 90, 70, 80, 95];
+
+    if (gapChart) {
+        gapChart.destroy();
+    }
+    
+    gapChart = new Chart(ctx, {
+        type: 'radar',
+        data: {
+            labels,
+            datasets: [{
+                label: 'Current Skills',
+                data: currentData,
+                backgroundColor: 'rgba(33, 150, 243, 0.2)',
+                borderColor: 'rgba(33, 150, 243, 1)',
+                borderWidth: 2,
+                pointBackgroundColor: 'rgba(33, 150, 243, 1)',
+                pointBorderColor: '#fff',
+                pointHoverBackgroundColor: '#fff',
+                pointHoverBorderColor: 'rgba(33, 150, 243, 1)'
+            }, {
+                label: 'Target Skills',
+                data: targetData,
+                backgroundColor: 'rgba(76, 175, 80, 0.2)',
+                borderColor: 'rgba(76, 175, 80, 1)',
+                borderWidth: 2,
+                pointBackgroundColor: 'rgba(76, 175, 80, 1)',
+                pointBorderColor: '#fff',
+                pointHoverBackgroundColor: '#fff',
+                pointHoverBorderColor: 'rgba(76, 175, 80, 1)'
+            }]
+        },
+        options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            scales: {
+                r: {
+                    beginAtZero: true,
+                    max: 100,
+                    ticks: {
+                        stepSize: 20
+                    }
+                }
+            },
+            plugins: {
+                legend: {
+                    position: 'bottom'
+                }
+            }
+        }
+    });
+}
+
+function smoothScroll(target) {
+    const element = document.querySelector(target);
+    if (element) {
+        element.scrollIntoView({ behavior: 'smooth' });
+    }
+}
